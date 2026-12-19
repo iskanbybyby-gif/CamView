@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CamView</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+  header { display: flex; gap: 8px; padding: 10px 16px; background: #1c1c1c; align-items: center; }
+  header h1 { font-size: 18px; margin: 0 16px 0 0; }
+  button { background: #2a2a2a; color: #eee; border: 1px solid #444; padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  button.on { background: #3a6ea5; border-color: #3a6ea5; }
+  main { padding: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+  .cam { background: #000; border-radius: 8px; overflow: hidden; }
+  .cam img { width: 100%; display: block; aspect-ratio: 16/9; object-fit: contain; background: #000; }
+  .cam div { padding: 6px 10px; font-size: 14px; background: #1c1c1c; }
+  .rec { display: grid; grid-template-columns: 340px 1fr; gap: 16px; }
+  .list { max-height: 80vh; overflow: auto; }
+  .list a { display: block; padding: 6px 8px; color: #ddd; text-decoration: none; border-radius: 4px; font-size: 14px; }
+  .list a:hover, .list a.on { background: #2a2a2a; }
+  .list small { color: #888; }
+  #player video, #player img { width: 100%; max-height: 80vh; background: #000; }
+  .empty { color: #888; }
+  @media (max-width: 800px) { .rec { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>CamView</h1>
+  <button id="tab-cams" class="on">Камеры</button>
+  <button id="tab-rec">Записи</button>
+</header>
+<main>
+  <section id="cams"><div class="grid" id="grid"></div></section>
+  <section id="rec" hidden>
+    <div class="rec">
+      <div class="list" id="list"></div>
+      <div id="player"><p class="empty">Выбери запись слева.</p></div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const timers = [];
+
+function show(tab) {
+  $("cams").hidden = tab !== "cams";
+  $("rec").hidden = tab !== "rec";
+  $("tab-cams").classList.toggle("on", tab === "cams");
+  $("tab-rec").classList.toggle("on", tab === "rec");
+  if (tab === "cams") loadCameras(); else { stopCameras(); loadRecordings(); }
+}
+
+function stopCameras() {  // closes the live streams when the tab is hidden
+  timers.splice(0).forEach(clearInterval);
+  $("grid").innerHTML = "";
+}
+
+async function loadCameras() {
+  stopCameras();
+  const cams = await (await fetch("/api/cameras")).json();
+  if (!cams.length) { $("grid").innerHTML = '<p class="empty">Камер нет — добавь их в config.json.</p>'; return; }
+  for (const c of cams) {
+    const box = document.createElement("div");
+    box.className = "cam";
+    const img = document.createElement("img");
+    img.alt = c.name;
+    img.src = `/cam/${c.id}?t=${Date.now()}`;
+    // snapshot cameras: reload the picture every `refresh` seconds; MJPEG cameras stream by themselves
+    if (c.refresh > 0) timers.push(setInterval(() => { img.src = `/cam/${c.id}?t=${Date.now()}`; }, c.refresh * 1000));
+    img.onerror = () => { label.textContent = `${c.name} — нет связи`; };
+    const label = document.createElement("div");
+    label.textContent = c.name;
+    box.append(img, label);
+    $("grid").append(box);
+  }
+}
+
+function fmtSize(b) { return b > 1e9 ? (b / 1e9).toFixed(1) + " ГБ" : (b / 1e6).toFixed(1) + " МБ"; }
+
+async function loadRecordings() {
+  const recs = await (await fetch("/api/recordings")).json();
+  const list = $("list");
+  list.innerHTML = recs.length ? "" : '<p class="empty">Записей нет (или recordings_dir не задан).</p>';
+  for (const r of recs) {
+    const a = document.createElement("a");
+    a.href = "#";
+    const info = document.createElement("small");  // textContent: a file name can't inject HTML
+    info.textContent = `${new Date(r.mtime * 1000).toLocaleString()} · ${fmtSize(r.size)}`;
+    a.append(r.path, document.createElement("br"), info);
+    a.onclick = e => {
+      e.preventDefault();
+      list.querySelectorAll("a").forEach(x => x.classList.remove("on"));
+      a.classList.add("on");
+      const src = "/rec/" + r.path.split("/").map(encodeURIComponent).join("/");
+      const isImg = /\.(jpe?g|png)$/i.test(r.path);
+      $("player").innerHTML = isImg ? `<img src="${src}">` : `<video src="${src}" controls autoplay></video>`;
+    };
+    list.append(a);
+  }
+}
+
+$("tab-cams").onclick = () => show("cams");
+$("tab-rec").onclick = () => show("rec");
+show("cams");
+</script>
+</body>
+</html>

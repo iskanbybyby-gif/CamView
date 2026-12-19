@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+.idea/
+# your own config holds camera passwords: never commit it
+config.json
+recordings/

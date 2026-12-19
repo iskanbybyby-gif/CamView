@@ -1,0 +1,7 @@
+{
+  "cameras": [
+    {"name": "Вход (MJPEG-поток)", "url": "http://192.168.1.50/video.mjpg"},
+    {"name": "Двор (снимок раз в 2 с)", "url": "http://admin:password@192.168.1.51/snapshot.jpg", "refresh": 2}
+  ],
+  "recordings_dir": "recordings"
+}
